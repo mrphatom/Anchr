@@ -2,7 +2,8 @@
 
 ## Week 1 — Research (done)
 - SNS resolver research — confirmed `@bonfida/spl-name-service`, `Record.IPFS`;
-  V1 write path verified, V2 write pending SDK source-level verification
+  V1 write path abandoned (unexplained signer errors), V2 write confirmed
+  working via a real devnet transaction (see CHANGELOG.md)
 - Pinning provider comparison — picked Storacha over Filebase (more IPFS-native,
   UCAN auth, pre-built GitHub Action integration)
 

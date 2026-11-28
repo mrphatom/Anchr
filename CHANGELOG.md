@@ -26,6 +26,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   at a real IPFS gateway URL.
 
 ### Fixed
+- `scripts/devnet-test.js` rewritten for the V2 record path — it still
+  called the abandoned V1 functions (`createNameRegistry` /
+  `updateNameRegistryData`). Now uses `devnet.bindings.registerDomainNameV2`
+  + `devnet.bindings.createRecordV2Instruction` and derives the record
+  account with the devnet constants for readback.
+- `scripts/devnet-updte-test.js` rewritten the same way — it previously
+  called the production `writeIpfsRecord`, which cannot run on devnet at
+  all (top-level SDK functions hardcode mainnet program IDs). It now
+  exercises the V2 update path via `devnet.bindings` directly.
+- Added `scripts/devnet-verify-v2.js` — byte-level verification of a
+  written V2 record: derives the record PDA with devnet constants,
+  parses the account layout from `@bonfida/sns-records`, and asserts the
+  deserialized content equals the CID written. Shared devnet helpers
+  (wallet, RPC, PDA derivation) extracted to `scripts/devnet-utils.js`.
+- Doc drift synced with the V2/Filebase reality: `docs/ARCHITECTURE.md`,
+  `docs/ROADMAP.md`, `CONTRIBUTING.md`, `scripts/README.md`, `README.md`
+  (dashboard marked as planned, not built), `example/README.md` (clone
+  path), and `.env.example` (added `ANCHR_DEVNET_RPC_URL`).
 - `detectFramework` now warns about the relative-asset-path requirement
   for IPFS hosting (`base: './'` for Vite, `"homepage": "."` for CRA) —
   discovered via the first real deploy, which rendered blank until this
@@ -56,9 +74,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   SNS write path (see "Known gaps" below for current status).
 
 ### Known gaps
-- The exact field name for the CID on `@filebase/sdk`'s upload result
-  isn't independently confirmed from docs alone — verify against a real
-  response before relying on it (see comment in `lib/filebase.js`).
+- ~~The exact field name for the CID on `@filebase/sdk`'s upload result~~
+  — resolved: the first live Filebase deploy (milestone above) confirmed
+  `uploaded.cid` is correct and the site renders at the gateway.
 - `writeIpfsRecord`'s update-fallback path (used when a record already
   exists) hasn't been independently tested end-to-end — only the
   create-a-fresh-record path has a confirmed successful transaction. If
