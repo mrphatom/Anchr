@@ -11,7 +11,7 @@ Storacha (IPFS pinning)
      |  uploadDirectory(buildOutput) -> CID
      v
 SNS record write
-     |  IPFS.<domain> record <- CID   (V1 format; see lib/sns.js for V2 status)
+     |  IPFS.<domain> record <- CID   (V2 format; see lib/sns.js)
      v
 Resolution
      yourdomain.sol -> CID -> IPFS gateway
@@ -24,8 +24,8 @@ Resolution
 |---|---|---|
 | Framework detection | Done (MVP) | Vite, Next.js (static export), CRA |
 | Build execution | Done (MVP) | Runs the detected `npm run build` |
-| IPFS pinning | Done (MVP) | Storacha only; multi-provider deferred |
-| SNS record write | Done (MVP, V1) | V2 write pending SDK source verification |
+| IPFS pinning | Done (MVP) | Storacha default; Filebase fallback via `"provider"` |
+| SNS record write | Done (MVP, V2) | V1 abandoned (unexplained signer errors); V2 confirmed via devnet tx + program logs |
 | Dashboard (status + preview link) | Planned — Week 3 | Not yet built |
 | GitHub webhook trigger | Planned — Week 3 | `deploy.yml` is manual-trigger only until then |
 | ENS / Unstoppable Domains | Deferred (v2+) | Not started |
