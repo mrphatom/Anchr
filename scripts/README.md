@@ -36,3 +36,19 @@ devnet — the top-level SDK functions hardcode mainnet program IDs).
 node scripts/devnet-test.js       # once, to create + fund the wallet
 node scripts/devnet-updte-test.js
 ```
+
+## devnet-verify-v2.js
+
+Byte-level check of a written V2 record: derives the record account PDA
+with the devnet constants, fetches the raw account, parses the
+name-registry + record-header layout from `@bonfida/sns-records`, and
+asserts the deserialized content equals the expected CID. Run it after
+the write scripts:
+
+```bash
+node scripts/devnet-verify-v2.js [domain] [expectedCid]
+# defaults: anchr-update-fallback-test + the last CID devnet-updte-test.js wrote
+```
+
+`devnet-utils.js` holds the shared wallet persistence and the V2 record
+PDA derivation used by all three scripts.

@@ -25,9 +25,7 @@ import { Connection, Keypair, Transaction } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync, NATIVE_MINT } from '@solana/spl-token';
 import { devnet, Record } from '@bonfida/spl-name-service';
 import { sendAndConfirm } from '../lib/solana-confirm.js';
-
-const DEVNET_RPC = process.env.ANCHR_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
-const WALLET_FILE = '.devnet-test-wallet.json';
+import { DEVNET_RPC, WALLET_FILE } from './devnet-utils.js';
 const FIXED_DOMAIN = 'anchr-update-fallback-test'; // NOT timestamped — reused every run, on purpose
 
 async function sendRecordWrite(connection, domain, cid, wallet, { forceUpdate }) {

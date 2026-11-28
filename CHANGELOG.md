@@ -35,6 +35,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   called the production `writeIpfsRecord`, which cannot run on devnet at
   all (top-level SDK functions hardcode mainnet program IDs). It now
   exercises the V2 update path via `devnet.bindings` directly.
+- Added `scripts/devnet-verify-v2.js` — byte-level verification of a
+  written V2 record: derives the record PDA with devnet constants,
+  parses the account layout from `@bonfida/sns-records`, and asserts the
+  deserialized content equals the CID written. Shared devnet helpers
+  (wallet, RPC, PDA derivation) extracted to `scripts/devnet-utils.js`.
 - Doc drift synced with the V2/Filebase reality: `docs/ARCHITECTURE.md`,
   `docs/ROADMAP.md`, `CONTRIBUTING.md`, `scripts/README.md`, `README.md`
   (dashboard marked as planned, not built), `example/README.md` (clone

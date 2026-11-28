@@ -24,18 +24,14 @@
  *    NAME_PROGRAM_ID constants (unlike the top-level functions, which
  *    hardcode mainnet IDs and cannot run on devnet at all).
  *  - Readback is a smoke check: the record account is derived with the
- *    same seeds the SDK uses (see deriveRecordKeyV2 below) and its raw
- *    data is scanned for the CID bytes. Byte-exact deserialization is
- *    covered separately by scripts/devnet-verify-v2.js.
+ *    same seeds the SDK uses (see deriveRecordKeyV2 in devnet-utils.js)
+ *    and its raw data is scanned for the CID bytes. Byte-exact
+ *    deserialization is covered separately by scripts/devnet-verify-v2.js.
  */
 
-import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import {
   Connection,
-  Keypair,
   Transaction,
-  PublicKey,
   SystemProgram
 } from '@solana/web3.js';
 import {
@@ -46,61 +42,11 @@ import {
 } from '@solana/spl-token';
 import { devnet, Record } from '@bonfida/spl-name-service';
 import { sendAndConfirm } from '../lib/solana-confirm.js';
+import { DEVNET_RPC, loadOrCreateWallet, deriveRecordKeyV2 } from './devnet-utils.js';
 
-// Defaults to the public devnet RPC, but that's shared across every Replit
-// user (and everyone else) hitting it at once, so it's prone to sustained
-// 429s that have nothing to do with your own request volume. Set
-// ANCHR_DEVNET_RPC_URL to a free dedicated endpoint (Helius, QuickNode,
-// Syndica, Alchemy, etc.) to get a quota that's actually yours alone.
-const DEVNET_RPC = process.env.ANCHR_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 const TEST_DOMAIN = `anchr-test-${Date.now()}`; // unique per run, avoids domain collisions
 const WRAP_AMOUNT_SOL = 0.05; // covers registration fee + rent; bump if it fails
 const FAKE_CID = 'bafybeigdyrztestcidxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
-const WALLET_FILE = '.devnet-test-wallet.json';
-
-/**
- * The wallet is the thing that needs devnet SOL — unlike TEST_DOMAIN, it
- * must stay THE SAME across runs when the automated airdrop fails and
- * you're funding it manually via faucet.solana.com. Without this, every
- * re-run would generate a fresh throwaway address, abandoning whatever
- * you just funded. Delete this file if you ever want a clean new wallet.
- * Gitignored — never commit a keypair, even a throwaway one.
- */
-function loadOrCreateWallet() {
-  if (existsSync(WALLET_FILE)) {
-    const secretKey = Uint8Array.from(JSON.parse(readFileSync(WALLET_FILE, 'utf-8')));
-    return { wallet: Keypair.fromSecretKey(secretKey), reused: true };
-  }
-  const wallet = Keypair.generate();
-  writeFileSync(WALLET_FILE, JSON.stringify(Array.from(wallet.secretKey)));
-  return { wallet, reused: false };
-}
-
-/**
- * Reproduces the SDK's V2 record-account PDA derivation using the DEVNET
- * constants. Verified against the compiled sources:
- *   utils/getHashedNameSync.mjs  -> sha256(HASH_PREFIX + name)
- *   utils/getDomainKeySync.mjs   -> for "<record>.<domain>" at V2, the
- *     hashed name is sha256("SPL Name Service" + "\x02" + record), the
- *     name class is CENTRAL_STATE_SNS_RECORDS, and the parent is the
- *     domain's own name-account key.
- *   utils/getNameAccountKeySync.mjs -> PDA seeds are
- *     [hashedName, nameClass, nameParent] under NAME_PROGRAM_ID.
- *
- * The top-level getRecordV2Key can't be used here: it imports the MAINNET
- * sns-records constants, so it would derive the wrong address on devnet.
- */
-function deriveRecordKeyV2(domain, recordName) {
-  const hashed = createHash('sha256')
-    .update('SPL Name Service' + '\x02' + recordName, 'utf8')
-    .digest();
-  const { pubkey: domainKey } = devnet.utils.getDomainKeySync(domain);
-  const [recordKey] = PublicKey.findProgramAddressSync(
-    [hashed, devnet.constants.CENTRAL_STATE_SNS_RECORDS.toBuffer(), domainKey.toBuffer()],
-    devnet.constants.NAME_PROGRAM_ID
-  );
-  return recordKey;
-}
 
 async function main() {
   const connection = new Connection(DEVNET_RPC, 'confirmed');
