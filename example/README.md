@@ -9,14 +9,14 @@ cd anchr-test-site
 npm install
 
 # adjust the path below to wherever you cloned this repo
-node ../anchr-cli/bin/anchr.js init
+node /path/to/Anchr/bin/anchr.js init
 ```
 
 Edit the generated `anchr.json` to set your `.sol` domain (no `.sol` suffix),
 then:
 
 ```bash
-node ../anchr-cli/bin/anchr.js deploy
+node /path/to/Anchr/bin/anchr.js deploy
 ```
 
 Want a permanent example fixture committed to the repo instead? That'd make

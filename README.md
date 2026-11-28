@@ -16,8 +16,8 @@ tests/             unit tests (Node's built-in test runner)
 docs/              architecture + roadmap (useful for grant write-ups)
 example/           how to spin up a test site to deploy against
 dashboard/         status/pitch site for the project, deployed through
-                    Anchr itself — its own package.json, separate from
-                    the CLI's
+                    Anchr itself — planned (Week 3), not yet built; will
+                    get its own package.json, separate from the CLI's
 .github/           CI, issue/PR templates, dependabot
 ```
 

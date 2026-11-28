@@ -9,8 +9,8 @@ rather than new features.
 
 The MVP is deliberately narrow:
 - Frameworks: Vite, Next.js (static export), Create React App
-- Pinning: Storacha only
-- Domains: SNS (`.sol`) only, V1 record format
+- Pinning: Storacha (default) or Filebase (fallback, via `"provider"`)
+- Domains: SNS (`.sol`) only, V2 record format
 
 Multi-provider pinning, ENS/Unstoppable Domains, custom domains, and an
 env-var/logs UI are all planned for later versions. Feature requests in these

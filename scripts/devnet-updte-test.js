@@ -1,27 +1,42 @@
 /**
- * devnet-update-test.js — verifies the UPDATE fallback in lib/sns.js's
- * writeIpfsRecord, which has never been independently tested. The main
- * devnet-test.js always registers a fresh, uniquely-named domain, so it
- * only ever exercises the CREATE path. This script uses one FIXED domain
- * name and calls the real production writeIpfsRecord() TWICE — the
- * second call is the one that actually hits the untested branch, since
- * the record will already exist from the first call.
+ * devnet-updte-test.js — verifies the UPDATE path of SNS V2 record writes,
+ * which devnet-test.js never exercises (it always registers a fresh,
+ * uniquely-named domain, so the record never pre-exists).
  *
- * Reuses the same persisted wallet as devnet-test.js (.devnet-test-wallet.json)
- * — run devnet-test.js at least once first so that wallet exists and is
- * funded/wrapped.
+ * This mirrors the create-then-update fallback logic in lib/sns.js's
+ * writeIpfsRecord, but calls devnet.bindings.* directly — the production
+ * top-level functions hardcode mainnet program IDs and cannot run on
+ * devnet at all (confirmed in the compiled dist: they import the mainnet
+ * constants module, while devnet.bindings uses the devnet constants).
+ *
+ * Uses one FIXED domain name and writes TWICE: the first write creates
+ * the record, the second must go through updateRecordV2Instruction —
+ * the path that was previously untested.
+ *
+ * Reuses the same persisted wallet as devnet-test.js
+ * (.devnet-test-wallet.json, gitignored) — run devnet-test.js at least
+ * once first so that wallet exists and is funded/wrapped.
+ *
+ *   node scripts/devnet-updte-test.js
  */
 
 import { readFileSync, existsSync } from 'node:fs';
-import { Connection, Keypair, Transaction, SystemProgram } from '@solana/web3.js';
+import { Connection, Keypair, Transaction } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync, NATIVE_MINT } from '@solana/spl-token';
-import { devnet } from '@bonfida/spl-name-service';
+import { devnet, Record } from '@bonfida/spl-name-service';
 import { sendAndConfirm } from '../lib/solana-confirm.js';
-import { writeIpfsRecord } from '../lib/sns.js';
 
 const DEVNET_RPC = process.env.ANCHR_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 const WALLET_FILE = '.devnet-test-wallet.json';
 const FIXED_DOMAIN = 'anchr-update-fallback-test'; // NOT timestamped — reused every run, on purpose
+
+async function sendRecordWrite(connection, domain, cid, wallet, { forceUpdate }) {
+  const ix = forceUpdate
+    ? devnet.bindings.updateRecordV2Instruction(domain, Record.IPFS, cid, wallet.publicKey, wallet.publicKey)
+    : devnet.bindings.createRecordV2Instruction(domain, Record.IPFS, cid, wallet.publicKey, wallet.publicKey);
+  const tx = new Transaction().add(ix);
+  return sendAndConfirm(connection, tx, [wallet]);
+}
 
 async function main() {
   const connection = new Connection(DEVNET_RPC, 'confirmed');
@@ -34,12 +49,8 @@ async function main() {
   const wallet = Keypair.fromSecretKey(secretKey);
   console.log('Wallet:', wallet.publicKey.toBase58());
 
-  // Bridge this wallet into the REAL production code path — lib/sns.js's
-  // loadWallet() reads this exact env var.
-  process.env.ANCHR_WALLET_SECRET_KEY = JSON.stringify(Array.from(secretKey));
-
-  // Register the fixed domain if it doesn't already exist (skip if it does
-  // — same reused-across-runs pattern as devnet-test.js).
+  // Register the fixed domain if it doesn't already exist (skip if it
+  // does — same reused-across-runs pattern as devnet-test.js).
   const { pubkey: domainKey } = devnet.utils.getDomainKeySync(FIXED_DOMAIN);
   const domainInfo = await connection.getAccountInfo(domainKey);
 
@@ -48,7 +59,7 @@ async function main() {
   } else {
     console.log(`Registering "${FIXED_DOMAIN}" for the first time...`);
     const ata = getAssociatedTokenAddressSync(NATIVE_MINT, wallet.publicKey);
-    const registerIx = await devnet.bindings.registerDomainNameV2(
+    const registerIxs = await devnet.bindings.registerDomainNameV2(
       connection,
       FIXED_DOMAIN,
       1_000,
@@ -56,37 +67,34 @@ async function main() {
       ata,
       NATIVE_MINT
     );
-    const registerTx = new Transaction();
-    if (Array.isArray(registerIx)) {
-      registerTx.add(...registerIx);
-    } else {
-      registerTx.add(registerIx);
-    }
+    const registerTx = new Transaction().add(...registerIxs);
     const registerSig = await sendAndConfirm(connection, registerTx, [wallet]);
     console.log('Registered. Tx:', `https://explorer.solana.com/tx/${registerSig}?cluster=devnet`);
   }
 
-  // First call — likely CREATE (if no record exists yet) or already the
-  // fallback if a previous run of THIS script got partway through.
-  console.log('\n--- First writeIpfsRecord call ---');
-  const first = await writeIpfsRecord(FIXED_DOMAIN, 'bafyfirstcall000000000000000000000000000000000000000000000', {
-    rpcUrl: DEVNET_RPC
-  });
-  console.log('Success. Tx:', `${first.explorerUrl}?cluster=devnet`);
+  // First write — CREATE path. If a previous partial run already created
+  // the record, this fails; in that case skip straight to the update test.
+  console.log('\n--- First record write (create path) ---');
+  try {
+    const sig = await sendRecordWrite(connection, FIXED_DOMAIN, 'bafyfirstcall000000000000000000000000000000000000000000000', wallet, { forceUpdate: false });
+    console.log('Create write succeeded. Tx:', `https://explorer.solana.com/tx/${sig}?cluster=devnet`);
+  } catch (err) {
+    console.log(`Create write failed (${err.message}) — record may already exist; continuing to update test.`);
+  }
 
-  // Second call — the record now DEFINITELY exists from the first call,
-  // so this MUST hit the update fallback. This is the actual test.
-  console.log('\n--- Second writeIpfsRecord call (should trigger the update fallback) ---');
-  const second = await writeIpfsRecord(FIXED_DOMAIN, 'bafysecondcall00000000000000000000000000000000000000000000', {
-    rpcUrl: DEVNET_RPC
-  });
-  console.log('Success. Tx:', `${second.explorerUrl}?cluster=devnet`);
+  // Second write — UPDATE path, the actual subject of this script. The
+  // record definitely exists now (either from the call above or a prior
+  // run), so updateRecordV2Instruction is the only correct instruction.
+  console.log('\n--- Second record write (update path — the real test) ---');
+  const sig = await sendRecordWrite(connection, FIXED_DOMAIN, 'bafysecondcall00000000000000000000000000000000000000000000', wallet, { forceUpdate: true });
+  console.log('Update write succeeded. Tx:', `https://explorer.solana.com/tx/${sig}?cluster=devnet`);
 
   console.log('\n--- RESULT ---');
   console.log(
-    '✅ Both calls succeeded. If you saw the "falling back to update" log ' +
-    'line above the second call, the update path is confirmed working — ' +
-    'not just theoretically reachable, but actually exercised successfully.'
+    '✅ Update-path write confirmed on devnet. Combined with devnet-test.js ' +
+    '(create path) this covers both branches of lib/sns.js\'s create-then-update ' +
+    'fallback — via the devnet.bindings equivalents, since the production ' +
+    'top-level functions cannot run against devnet.'
   );
 }
 
