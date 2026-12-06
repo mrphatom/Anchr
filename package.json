@@ -20,7 +20,7 @@
   "dependencies": {
     "@storacha/client": "*",
     "@filebase/sdk": "*",
-    "@bonfida/spl-name-service": "^3.0.19",
+    "@bonfida/spl-name-service": "^4.0.1",
     "@solana/web3.js": "*",
     "files-from-path": "*",
     "commander": "*"
