@@ -4,7 +4,7 @@
 GitHub push
      |
      v
-Build runner (manual CLI run today; GitHub webhook trigger is a Week 3 item)
+Build runner (GitHub Actions: auto on push to main, or manual dispatch)
      |  detect framework -> run build command
      v
 Storacha (IPFS pinning)
@@ -26,8 +26,8 @@ Resolution
 | Build execution | Done (MVP) | Runs the detected `npm run build` |
 | IPFS pinning | Done (MVP) | Storacha default; Filebase fallback via `"provider"` |
 | SNS record write | Done (MVP, V2) | V1 abandoned (unexplained signer errors); V2 confirmed via devnet tx + program logs |
-| Dashboard (status + preview link) | Planned — Week 3 | Not yet built |
-| GitHub webhook trigger | Planned — Week 3 | `deploy.yml` is manual-trigger only until then |
+| Dashboard (status + preview link) | Paused | Not built; descoped for now |
+| GitHub webhook trigger | Done | `deploy.yml` auto-runs on push to `main`; skips when no `anchr.json`; hardened (SHA pins, `npm ci --ignore-scripts`, serialized, `contents: read`) |
 | ENS / Unstoppable Domains | Deferred (v2+) | Not started |
 | Multi-provider pinning | Deferred (v2+) | Not started |
 

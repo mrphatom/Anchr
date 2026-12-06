@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- `.github/workflows/deploy.yml` now triggers automatically on push to
+  `main` (keeping `workflow_dispatch` for manual runs) — the Week 3
+  "GitHub webhook trigger" roadmap item. The job skips cleanly when no
+  `anchr.json` is present, serializes deploys via a concurrency group
+  (never cancel-in-progress, so a run can't be killed mid-SNS-write),
+  requests only `contents: read`, pins actions to commit SHAs, and
+  installs with `npm ci --ignore-scripts` so dependency lifecycle hooks
+  can't execute inside a job holding `ANCHR_WALLET_SECRET_KEY`.
+  `package-lock.json` is now committed to make `npm ci` reproducible.
+  Requires branch protection on `main` (enabled) since pushed code runs
+  with the wallet secret in scope.
 - `lib/sns.js` now uses **SNS V2 record functions** (`createRecordV2Instruction`
   / `updateRecordV2Instruction`) as the primary write path, replacing V1
   entirely. V1's `createNameRegistry` was abandoned after repeated

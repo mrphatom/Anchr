@@ -1,14 +1,24 @@
-name: Deploy (manual)
+name: Deploy
 
-# INTENTIONALLY manual-trigger only (workflow_dispatch), NOT on push to main.
+# Triggers:
+#   - push to main: full auto deploy (build -> pin to IPFS -> SNS record write)
+#   - workflow_dispatch: manual deploy, same steps, runnable from any branch
 #
-# Why: `anchr deploy` signs and sends a real Solana transaction
-# (lib/sns.js) using ANCHR_WALLET_SECRET_KEY. Auto-firing that on every
-# push to main — before the SNS write path has been verified on devnet —
-# risks sending unintended on-chain transactions from CI. Automating this
-# on push is a Week 3 roadmap item (see docs/ROADMAP.md), to be enabled
-# only after the devnet verification in README.md's "Before running
-# against a real domain" section has been done.
+# SECURITY NOTE: on push, this job runs with ANCHR_WALLET_SECRET_KEY in
+# scope and signs a real MAINNET SNS transaction (lib/sns.js). Any code
+# that lands on main can therefore read that secret. Protections in
+# place: main requires PRs + passing CI (branch protection), the wallet
+# should own ONLY the .sol domain being deployed to (see SECURITY.md),
+# ANCHR_STORACHA_* are upload-scoped revocable delegations, actions are
+# SHA-pinned, and deps install with --ignore-scripts. Residual risk:
+# repo code itself still runs in this job — keep main trustworthy.
+#
+# The SNS write path itself was verified on devnet at the protocol level
+# (devnet.bindings equivalents — see CHANGELOG.md); lib/sns.js's own
+# top-level SDK functions cannot run on devnet (hardcoded mainnet program
+# IDs), so the update-fallback branch is still unverified until first
+# real use. `anchr deploy` prints the tx signature; verify with
+# readIpfsRecord if a redeploy looks wrong.
 #
 # Required repo secrets (Settings → Secrets and variables → Actions):
 #   ANCHR_STORACHA_KEY
@@ -17,21 +27,60 @@ name: Deploy (manual)
 #   ANCHR_SOLANA_RPC_URL (optional)
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize deploys — two overlapping runs could race on the same SNS
+# record. Never cancel mid-run: a cancelled job could leave a pin
+# uploaded but the record write half-finished.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      # Actions are pinned to commit SHAs (with the tag in a comment) so a
+      # moved/compromised tag can't swap in different code — dependabot's
+      # github-actions ecosystem keeps the pins updated.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v6
+      # Repos without anchr.json (this CLI repo itself, forks, docs-only
+      # pushes) skip cleanly instead of failing.
+      - name: Check for anchr.json
+        id: config
+        run: |
+          if [ -f anchr.json ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No anchr.json found — skipping deploy."
+          fi
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.config.outputs.exists == 'true'
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
-      - run: npm install
+      # npm ci (not install) for a reproducible, lockfile-exact tree, and
+      # --ignore-scripts so dependency install hooks can't run arbitrary
+      # code in a job that holds the wallet secret. Verified safe: the
+      # only deps with install scripts are optional ws perf addons
+      # (bufferutil, utf-8-validate — pure-JS fallback), bigint-buffer
+      # (self-falls-back to non-native), and protobufjs (nonessential
+      # postinstall).
+      - run: npm ci --ignore-scripts
+        if: steps.config.outputs.exists == 'true'
+
       - run: node bin/anchr.js deploy
+        if: steps.config.outputs.exists == 'true'
         env:
           ANCHR_STORACHA_KEY: ${{ secrets.ANCHR_STORACHA_KEY }}
           ANCHR_STORACHA_PROOF: ${{ secrets.ANCHR_STORACHA_PROOF }}
